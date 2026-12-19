@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>松藤防災　点検積算ツール</title>
+<style>
+  :root {
+    --navy: #1F3864;
+    --navy-light: #2C4A80;
+    --accent: #0E7C66;      /* was red — moved to a calm teal/green for money display */
+    --accent-dark: #0A5F4F;
+    --discount: #B8720A;    /* warm amber, used only for the 出精値引き (discount) line */
+    --yellow: #FFF2CC;
+    --yellow-border: #E8C766;
+    --bg: #F3F5F8;
+    --card: #FFFFFF;
+    --line: #E1E5EC;
+    --text: #1C2430;
+    --muted: #66707E;
+    --green: #1B7A43;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overscroll-behavior: none;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    background: var(--navy);
+    color: #fff;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    z-index: 5;
+  }
+  .topbar h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: 0.02em; }
+  .topbar .site {
+    font-size: 12px; color: #C9D4E6; margin-top: 2px;
+  }
+  .topbar-right { display:flex; align-items:center; gap:10px; }
+  .badge-count {
+    background: rgba(255,255,255,0.15);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  /* ---------- Main layout: sidebar + content ---------- */
+  .main { flex: 1; display: flex; min-height: 0; }
+
+  .sidebar {
+    width: 210px;
+    flex-shrink: 0;
+    background: #16294D;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 78px; /* keep the pinned "その他" button clear of the fixed bottom bar */
+  }
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 8px 10px 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sidebar-pinned {
+    flex-shrink: 0;
+    padding: 8px;
+    border-top: 1px solid rgba(255,255,255,0.12);
+  }
+  .other-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: rgba(255,255,255,0.06);
+    border: 1.5px dashed rgba(255,255,255,0.35);
+    color: #C9D4E6;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .other-btn.active {
+    background: var(--yellow);
+    color: var(--navy);
+    border-style: solid;
+    border-color: var(--yellow-border);
+  }
+  .other-btn .cnt {
+    font-size: 11px; font-weight: 700;
+    background: var(--accent); color: #fff;
+    border-radius: 999px; padding: 2px 8px; min-width: 20px; text-align: center;
+  }
+  .other-btn.active .cnt { background: var(--navy); color: var(--yellow); }
+
+  .other-form {
+    background: var(--card);
+    border: 1.5px solid var(--yellow-border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .other-form-title { font-size: 13.5px; font-weight: 700; color: var(--navy); margin-bottom: 10px; }
+  .other-form-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .other-form-row .grp { flex: 1; min-width: 160px; }
+  .other-form-row .grp.amt { max-width: 160px; }
+  .other-form-row label { display:block; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; font-weight: 700; }
+  .other-form-row input {
+    width: 100%; border: 1.5px solid var(--line); border-radius: 9px;
+    padding: 11px 10px; font-size: 14px; font-family: inherit; box-sizing: border-box;
+  }
+  .other-add-btn {
+    background: var(--navy); color: #fff; border: none; border-radius: 9px;
+    padding: 12px 18px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .other-add-btn:active { background: var(--navy-light); }
+  .other-list-title { font-size: 12.5px; color: var(--muted); margin: 4px 0 10px 2px; }
+  .other-item-card {
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .other-item-card .oi-name { flex: 1; font-size: 13.5px; font-weight: 700; }
+  .other-item-card .oi-amt { font-size: 14.5px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+  .other-item-card .oi-del {
+    width: 32px; height: 32px; border-radius: 8px; border: none;
+    background: #FBEAEA; color: #B23A3A; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  .other-empty { text-align:center; color: var(--muted); font-size: 13px; padding: 30px 0; }
+  .cat-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: #C9D4E6;
+    padding: 13px 12px;
+    margin-bottom: 4px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.12s ease;
+  }
+  .cat-btn .lbl { flex: 1; }
+  .cat-btn .cnt {
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(255,255,255,0.12);
+    border-radius: 999px;
+    padding: 2px 8px;
+    min-width: 20px;
+    text-align: center;
+    color: #C9D4E6;
+  }
+  .cat-btn:active { background: rgba(255,255,255,0.08); }
+  .cat-btn.active {
+    background: var(--yellow);
+    color: var(--navy);
+  }
+  .cat-btn.active .cnt {
+    background: var(--navy);
+    color: var(--yellow);
+  }
+  .cat-btn.has-qty:not(.active) .cnt {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  /* ---------- Doc-info button + modal ---------- */
+  .docinfo-btn {
+    background: rgba(255,255,255,0.14);
+    border: none;
+    color: #fff;
+    border-radius: 999px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .docinfo-btn:active { background: rgba(255,255,255,0.24); }
+  .export-btn { background: var(--accent); }
+  .export-btn:active { background: var(--accent-dark); }
+  .mail-btn { background: #3B5CA8; }
+  .mail-btn:active { background: #2E4886; }
+  .copy-btn { background: #6B5B95; }
+  .copy-btn:active { background: #554A79; }
+
+  .toast {
+    position: fixed;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--navy);
+    color: #fff;
+    padding: 14px 22px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    z-index: 100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    max-width: 90vw;
+    text-align: center;
+    line-height: 1.6;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(15,20,30,0.45);
+    z-index: 50;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 18px;
+    width: 100%;
+    max-width: 520px;
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 22px 24px 20px 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+  }
+  .modal h3 {
+    margin: 0 0 4px 0;
+    color: var(--navy);
+    font-size: 18px;
+    font-weight: 800;
+  }
+  .modal .modal-sub { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+  .field { margin-bottom: 16px; }
+  .field label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 6px;
+  }
+  .field .hint { font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .field input[type="text"],
+  .field input[type="date"],
+  .field input[type="number"],
+  .field textarea {
+    width: 100%;
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 11px 12px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text);
+    background: #FAFBFC;
+    box-sizing: border-box;
+  }
+  .field input:focus, .field textarea:focus {
+    outline: none;
+    border-color: var(--navy-light);
+    background: #fff;
+  }
+  .field textarea { resize: vertical; min-height: 56px; line-height: 1.5; }
+  .field-row { display: flex; gap: 12px; }
+  .field-row .field { flex: 1; }
+  .discount-field input {
+    border-color: var(--yellow-border);
+    background: var(--yellow);
+    font-weight: 700;
+  }
+  .discount-note {
+    font-size: 11.5px; color: var(--muted); margin-top: 6px; line-height: 1.5;
+  }
+  .modal-actions {
+    display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px;
+  }
+  .modal-actions button {
+    border: none; border-radius: 10px; padding: 12px 22px;
+    font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .btn-close { background: var(--bg); color: var(--muted); }
+  .btn-save { background: var(--navy); color: #fff; }
+  .btn-save:active { background: var(--navy-light); }
+
+  /* ---------- Content area ---------- */
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 20px 140px 20px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .content-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .content-header h2 {
+    font-size: 19px;
+    margin: 0;
+    color: var(--navy);
+    font-weight: 800;
+  }
+  .content-header .sub {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .item-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+
+  .item-card {
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .item-card.qty-active {
+    border-color: var(--yellow-border);
+    background: #FFFDF5;
+    box-shadow: 0 2px 10px rgba(200,150,0,0.10);
+  }
+  .item-name {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--text);
+  }
+  .item-meta {
+    font-size: 11.5px;
+    color: var(--muted);
+    display: flex;
+    gap: 10px;
+  }
+  .item-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .stepper {
+    display: flex;
+    align-items: center;
+    background: var(--bg);
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid var(--line);
+  }
+  .stepper button {
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: transparent;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--navy);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+  .stepper button:active { background: rgba(31,56,100,0.12); }
+  .stepper input {
+    width: 56px;
+    height: 44px;
+    text-align: center;
+    border: none;
+    background: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    -moz-appearance: textfield;
+  }
+  .stepper input::-webkit-outer-spin-button,
+  .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin:0; }
+  .item-amount {
+    margin-left: auto;
+    text-align: right;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .item-amount b {
+    display: block;
+    font-size: 15px;
+    color: var(--navy);
+  }
+  .item-card.qty-active .item-amount b { color: var(--accent-dark); }
+
+  /* ---------- Bottom summary bar ---------- */
+  .bottombar {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    background: #fff;
+    border-top: 1.5px solid var(--line);
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.08);
+    z-index: 10;
+    transition: max-height 0.25s ease;
+  }
+  .bottombar-summary {
+    display: flex;
+    align-items: center;
+    padding: 12px 20px;
+    gap: 16px;
+    cursor: pointer;
+  }
+  .bottombar-summary .grip {
+    width: 40px; height: 4px; border-radius: 4px; background: var(--line);
+    position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
+  }
+  .bs-label { font-size: 12px; color: var(--muted); }
+  .bs-value { font-size: 20px; font-weight: 800; color: var(--navy); }
+  .bs-total-label {
+    font-size: 12px; color: var(--muted);
+    background: #F6F8FB; border: 1.5px solid var(--line); border-radius: 12px;
+    padding: 12px 16px; margin-bottom: 10px;
+  }
+  .bs-total-value { font-size: 26px; font-weight: 800; color: var(--accent); margin-top: 2px; }
+  .bs-chevron {
+    font-size: 13px; color: var(--muted); margin-left: 6px;
+    transition: transform 0.2s ease;
+  }
+  .bottombar.expanded .bs-chevron { transform: rotate(180deg); }
+
+  .preview-panel {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.25s ease;
+    border-top: 1px solid var(--line);
+  }
+  .bottombar.expanded .preview-panel { max-height: 46vh; overflow-y:auto; }
+  .preview-inner { padding: 12px 20px 20px 20px; }
+  .preview-title {
+    font-size: 13px; font-weight: 700; color: var(--navy);
+    margin: 4px 0 10px 0;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .preview-title .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+  }
+  table.preview-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.preview-table th {
+    text-align: left; color: var(--muted); font-weight: 600;
+    padding: 6px 8px; border-bottom: 1.5px solid var(--line);
+  }
+  table.preview-table td {
+    padding: 8px 8px; border-bottom: 1px solid var(--line); color: var(--text);
+  }
+  table.preview-table td.num, table.preview-table th.num { text-align: right; white-space: nowrap; }
+  .preview-empty {
+    text-align: center; color: var(--muted); font-size: 13px; padding: 30px 0;
+  }
+  .flow-note {
+    font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height:1.6;
+    background: var(--yellow); border: 1px solid var(--yellow-border);
+    border-radius: 8px; padding: 8px 12px;
+  }
+
+  @media (max-width: 640px) {
+    .sidebar { width: 96px; }
+    .cat-btn .lbl { font-size: 11.5px; }
+    .item-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div>
+      <h1>🚒 消防設備点検積算ツール</h1>
+      <div class="site">（有）松藤防災設備　／　プロトタイプ：案C</div>
+    </div>
+    <div class="topbar-right">
+      <button class="docinfo-btn" id="docInfoBtn">📋 情報入力</button>
+      <button class="docinfo-btn export-btn" id="exportBtn">⬇ 書き出し</button>
+      <button class="docinfo-btn mail-btn" id="mailBtn">📧 メールで送る</button>
+      <button class="docinfo-btn copy-btn" id="copyBtn">📋 本文をコピー</button>
+      <div class="badge-count" id="itemCountBadge">入力 0 品目</div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <h3>情報入力</h3>
+      <div class="modal-sub">見積書・請求書のヘッダーと備考欄に反映される項目です。</div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>日付</label>
+          <input type="date" id="fDate">
+        </div>
+        <div class="field">
+          <label>担当者</label>
+          <input type="text" id="fStaff" placeholder="例：笠置">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>あて名</label>
+        <input type="text" id="fRecipient" placeholder="例：〇〇株式会社　御中">
+      </div>
+
+      <div class="field">
+        <label>納入先 <span class="hint">（点検場所・現場名）</span></label>
+        <input type="text" id="fSite" placeholder="例：〇〇ビル　3階事務所">
+      </div>
+
+      <div class="field">
+        <label>記事 <span class="hint">（見積書・請求書の下部に表示）</span></label>
+        <textarea id="fNotes" placeholder="例：上記点検には点検票作成を含みます。"></textarea>
+      </div>
+
+      <div class="field">
+        <label>備考 <span class="hint">（社内メモ・補足事項）</span></label>
+        <textarea id="fRemarks" placeholder="例：屋上タンク点検は要立ち会い"></textarea>
+      </div>
+
+      <div class="field discount-field">
+        <label>出精値引き（円） <span class="hint">未入力なら見積書・請求書に表示されません</span></label>
+        <input type="number" id="fDiscount" placeholder="例：-5000">
+        <div class="discount-note">金額を入力したときだけ「出精値引き」の行が見積書・請求書に追加されます。空欄のままなら、その行自体が表示されません。</div>
+      </div>
+
+      <div class="field discount-field">
+        <label>人工単価（円/人工） <span class="hint">見積プレビューの概算計算に使用します</span></label>
+        <input type="number" id="fUnitPrice" placeholder="25000" min="0" step="500">
+        <div class="discount-note">Excel側の「人工単価その他設定」シートと同じ値にすると、プレビューの概算がより正確になります。</div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-close" id="modalCloseBtn">閉じる</button>
+        <button class="btn-save" id="modalSaveBtn">保存して反映</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="sidebar">
+      <div class="sidebar-scroll" id="sidebar"></div>
+      <div class="sidebar-pinned">
+        <button class="other-btn" id="otherBtn">
+          <span>🔧 その他（自由入力）</span>
+          <span class="cnt" id="otherCnt">0</span>
+        </button>
+      </div>
+    </div>
+    <div class="content">
+      <div class="content-header">
+        <h2 id="catTitle">-</h2>
+        <div class="sub" id="catSub"></div>
+      </div>
+      <div class="item-grid" id="itemGrid"></div>
+    </div>
+  </div>
+
+  <div class="bottombar" id="bottombar">
+    <div class="bottombar-summary" id="bottombarToggle">
+      <div class="grip"></div>
+      <div>
+        <div class="bs-label">入力済み品目</div>
+        <div class="bs-value"><span id="bsCount">0</span> 品目</div>
+      </div>
+      <div class="bs-chevron">▲ 見積プレビューを見る</div>
+    </div>
+    <div class="preview-panel">
+      <div class="preview-inner">
+        <div class="preview-title"><span class="dot"></span>見積書・請求書に反映される内容（プレビュー）</div>
+        <div class="bs-total-label">
+          概算合計（税抜）
+          <div class="bs-total-value"><span id="bsTotal">¥0</span></div>
+        </div>
+        <div class="flow-note" style="margin-bottom:12px;">
+          この金額は、機器点検分・総合点検分をそれぞれ「歩掛り×数量×人工単価（<span id="unitPriceNote">25,000</span>円）」で計算し、100円単位で四捨五入してから合計したものです（Excelの設備単価計算シートと同じ計算方法）。資機材費・諸経費・消費税は含まれていません。実際の金額は見積書・請求書（Excel）で確定します。
+        </div>
+        <div id="previewArea"></div>
+        <div class="flow-note">
+          ここに表示される「設備名・数量・金額」が、そのまま見積書(総合点検・機器点検)と請求書3種に自動反映される想定です。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DATA = [{"cat": "消火器", "items": [{"name": "消火器_粉末、泡、水系 20型以下", "unit": "1本", "m": 0.026, "c": 0.026}, {"name": "消火器_二酸化炭素、ハロン 20型以下", "unit": "1本", "m": 0.044, "c": 0.044}, {"name": "消火器_機能_粉末、泡、水系 20型以下", "unit": "1本", "m": 0.086, "c": 0.086}, {"name": "消火器_機能_二酸化炭素、ハロン 20型以下", "unit": "1本", "m": 0.073, "c": 0.073}, {"name": "消火器_車載式50型", "unit": "1台", "m": 0.264, "c": 0.264}, {"name": "消火器_車載式100型", "unit": "1台", "m": 0.44, "c": 0.44}, {"name": "消火器_車載式200型以上", "unit": "1台", "m": 0.44, "c": 0.44}, {"name": "消火器_機能_車載式50型", "unit": "1台", "m": 0.528, "c": 0.528}, {"name": "消火器_機能_車載式100型", "unit": "1台", "m": 0.88, "c": 0.88}, {"name": "消火器_機能_車載式200型以上", "unit": "1台", "m": 0.88, "c": 0.88}, {"name": "消火器_放出試験_小型消火器", "unit": "1本", "m": 0.043, "c": 0.043}, {"name": "消火器_放出試験_大型車載型消火器", "unit": "1基", "m": 0.108, "c": 0.108}]}, {"cat": "自動火災報知設備", "items": [{"name": "自動火災報知設備_受信機P型1級 19回線迄", "unit": "1面", "m": 0.228, "c": 0.441}, {"name": "自動火災報知設備_受信機P1_10回線以内増す毎に", "unit": "1面", "m": 0.151, "c": 0.291}, {"name": "自動火災報知設備_受信機P型2級", "unit": "1面", "m": 0.206, "c": 0.397}, {"name": "自動火災報知設備_受信機P型3級", "unit": "1面", "m": 0.206, "c": 0.397}, {"name": "自動火災報知設備_受信機R型(1系統250AD)", "unit": "1系統", "m": 0.221, "c": 0.423}, {"name": "自動火災報知設備_R型中継器", "unit": "1個", "m": 0.019, "c": 0.019}, {"name": "自動火災報知設備_副受信機 19回線迄", "unit": "1面", "m": 0.044, "c": 0.044}, {"name": "自動火災報知設備_副受信機_10回線以内増す毎に", "unit": "1回線", "m": 0.007, "c": 0.007}, {"name": "自動火災報知設備_副受信機R型", "unit": "1面", "m": 0.044, "c": 0.044}, {"name": "自動火災報知設備_差動式分布型", "unit": "1個", "m": 0.035, "c": 0.035}, {"name": "自動火災報知設備_煙感知器", "unit": "1個", "m": 0.017, "c": 0.053}, {"name": "自動火災報知設備_煙感知器 自動試験機能付", "unit": "1個", "m": 0.008, "c": 0.008}, {"name": "自動火災報知設備_差動式ｽﾎﾟｯﾄ型感知器", "unit": "1個", "m": 0.005, "c": 0.005}, {"name": "自動火災報知設備_差動式ｽﾎﾟｯﾄ型感知器 自動試験機能付", "unit": "1個", "m": 0.0046, "c": 0.0046}, {"name": "自動火災報知設備_定温式ｽﾎﾟｯﾄ型感知器", "unit": "1個", "m": 0.009, "c": 0.009}, {"name": "自動火災報知設備_定温式ｽﾎﾟｯﾄ型感知器 自動試験機能付", "unit": "1個", "m": 0.005, "c": 0.005}, {"name": "自動火災報知設備_防爆型", "unit": "1個", "m": 0.035, "c": 0.035}, {"name": "自動火災報知設備_室外表示灯", "unit": "1個", "m": 0.006, "c": 0.006}, {"name": "自動火災報知設備_光電式分離型感知器", "unit": "1組", "m": 0.206, "c": 0.675}, {"name": "自動火災報知設備_炎感知器", "unit": "1個", "m": 0.065, "c": 0.065}, {"name": "自動火災報知設備_発信機Ｐ型1級・2級", "unit": "1個", "m": 0.023, "c": 0.023}, {"name": "自動火災報知設備_消火栓始動器", "unit": "1個", "m": 0.061, "c": 0.061}]}, {"cat": "誘導灯及び誘導標識", "items": [{"name": "誘導灯及び誘導標識_B・C級", "unit": "1台", "m": 0.058, "c": 0.058}, {"name": "誘導灯及び誘導標識_A級", "unit": "1台", "m": 0.065, "c": 0.065}, {"name": "誘導灯及び誘導標識_信号装置", "unit": "1台", "m": 0.036, "c": 0.036}, {"name": "誘導灯及び誘導標識_連動試験", "unit": "1個", "m": 0.012, "c": 0.012}, {"name": "誘導灯及び誘導標識_誘導標識", "unit": "1枚", "m": 0.004, "c": 0.004}]}, {"cat": "避難器具", "items": [{"name": "避難器具_緩降機 地上階数6階以下", "unit": "1基", "m": 0.264, "c": 0.396}, {"name": "避難器具_緩降機 地上階数7階以上11階以下", "unit": "1基", "m": 0.308, "c": 0.44}, {"name": "避難器具_はしご 地上階数 2階 ロープ又は金属", "unit": "1基", "m": 0.132, "c": 0.485}, {"name": "避難器具_はしご 地上階数 2階、3階_固定", "unit": "1基", "m": 0.066, "c": 0.154}, {"name": "避難器具_はしご 地上階数 3階 ロープ又は金属", "unit": "1基", "m": 0.154, "c": 0.088}, {"name": "避難器具_はしご 地上階数 4階", "unit": "1基", "m": 0.11, "c": 0.088}, {"name": "避難器具_はしご 地上階数 5階", "unit": "1基", "m": 0.154, "c": 0.132}, {"name": "避難器具_はしご 地上階数 6階", "unit": "1基", "m": 0.198, "c": 0.176}, {"name": "避難器具_簡易はしご", "unit": "1基", "m": 0.035, "c": 0.22}, {"name": "避難器具_救助袋 地上階数 3階 垂直、斜降", "unit": "1基", "m": 0.44, "c": 0.661}, {"name": "避難器具_救助袋 地上階数 4階 垂直", "unit": "1台", "m": 0.462, "c": 0.661}, {"name": "避難器具_救助袋 地上階数 4階 斜降", "unit": "1台", "m": 0.485, "c": 0.793}, {"name": "避難器具_救助袋 地上階数 5階 垂直", "unit": "1台", "m": 0.485, "c": 0.661}, {"name": "避難器具_救助袋 地上階数 5階 斜降", "unit": "1台", "m": 0.529, "c": 0.837}]}, {"cat": "屋内・屋外消火栓設備", "items": [{"name": "屋内・屋外消火栓設備_消火栓_屋内・屋外", "unit": "1台", "m": 0.105, "c": 0.105}, {"name": "屋内・屋外消火栓設備_屋外スタンド", "unit": "1台", "m": 0.049, "c": 0.049}, {"name": "屋内・屋外消火栓設備_ホース格納箱", "unit": "1台", "m": 0.056, "c": 0.056}, {"name": "屋内・屋外消火栓設備_放水テスト弁", "unit": "1台", "m": 0.014, "c": 0.014}, {"name": "屋内・屋外消火栓設備_起動スイッチ", "unit": "1個", "m": 0.011, "c": 0.011}, {"name": "屋内・屋外消火栓設備_表示灯", "unit": "1個", "m": 0.007, "c": 0.007}, {"name": "屋内・屋外消火栓設備_電鈴", "unit": "1個", "m": 0.007, "c": 0.007}, {"name": "屋内・屋外消火栓設備_連動試験費(放水試験費含む)", "unit": "1式", "m": 0, "c": 1}, {"name": "屋内・屋外消火栓設備_常用電源", "unit": "1式", "m": 0.036, "c": 0.036}, {"name": "屋内・屋外消火栓設備_配線点検費", "unit": "1式", "m": 0, "c": 0.112}]}, {"cat": "共通：加圧送水装置・水源関係", "items": [{"name": "共通：加圧送水装置", "unit": "1台", "m": 0.38, "c": 0.38}, {"name": "共通：補助加圧ポンプ", "unit": "1台", "m": 0.19, "c": 0.19}, {"name": "共通：呼水槽", "unit": "1台", "m": 0.17, "c": 0.17}, {"name": "共通：消火水槽", "unit": "1基", "m": 0.19, "c": 0.19}, {"name": "共通：補助高架水槽", "unit": "1基", "m": 0.19, "c": 0.19}, {"name": "共通：ポンプ制御盤", "unit": "1面", "m": 0.254, "c": 0.254}, {"name": "共通：ポンプ警報表示盤", "unit": "1面", "m": 0.056, "c": 0.056}]}, {"cat": "非常警報（放送設備）", "items": [{"name": "非常警報(放送設備)_増幅器操作部 200Ｗ以下", "unit": "1個", "m": 0.37, "c": 0.37}, {"name": "非常警報(放送設備)_増幅器操作部 100Ｗ増す毎に", "unit": "1個", "m": 0.048, "c": 0.048}, {"name": "非常警報(放送設備)_ｽﾋﾟｰｶｰ回線", "unit": "1個", "m": 0.01, "c": 0.01}, {"name": "非常警報(放送設備)_音量調節器(ｱｯﾃﾈｰﾀ)", "unit": "1個", "m": 0.006, "c": 0.006}, {"name": "非常警報(放送設備)_遠隔操作器", "unit": "1基", "m": 0.255, "c": 0.255}, {"name": "非常警報_起動装置 押しボタン", "unit": "1個", "m": 0.049, "c": 0.161}, {"name": "非常警報_起動装置_非常電話", "unit": "1個", "m": 0.022, "c": 0.022}]}, {"cat": "スプリンクラー設備", "items": [{"name": "スプリンクラー設備_起動装置(圧力タンク・圧力スイッチ)", "unit": "1台", "m": 0.322, "c": 0.044}, {"name": "スプリンクラー設備_流水検知装置 自動警報弁", "unit": "1台", "m": 0.19, "c": 0.19}, {"name": "スプリンクラー設備_流水検知装置_圧力スイッチ", "unit": "1台", "m": 0.044, "c": 0.044}, {"name": "スプリンクラー設備_一斉開放弁 手動式", "unit": "1台", "m": 0.19, "c": 0.19}, {"name": "スプリンクラー設備_一斉開放弁 電動式", "unit": "1台", "m": 0.304, "c": 0.304}, {"name": "スプリンクラー設備_一次圧調整弁", "unit": "1台", "m": 0.19, "c": 0.19}, {"name": "スプリンクラー設備_補助散水栓", "unit": "1台", "m": 0.074, "c": 0.074}, {"name": "スプリンクラー設備_送水口", "unit": "1箇所", "m": 0.07, "c": 0.07}, {"name": "スプリンクラー設備_手動起動弁(末端試験弁含む)", "unit": "1台", "m": 0.018, "c": 0.018}, {"name": "スプリンクラー設備_音響警報装置(サイレン等)", "unit": "1個", "m": 0.007, "c": 0.007}, {"name": "スプリンクラー設備_スプリンクラーヘッド(100個毎)", "unit": "100個", "m": 0.132, "c": 0.132}, {"name": "スプリンクラー設備_放水試験費", "unit": "1区画", "m": 0, "c": 1}, {"name": "スプリンクラー設備_常用電源", "unit": "1式", "m": 0.036, "c": 0.036}, {"name": "スプリンクラー設備_配線点検費", "unit": "1式", "m": 0, "c": 0.112}]}, {"cat": "非常電源専用受電設備", "items": [{"name": "非常電源専用受電設備_低圧受電設備", "unit": "1式", "m": 0.152, "c": 0.29}, {"name": "非常電源専用受電設備_高圧受電設備 300KVA以下", "unit": "1式", "m": 0.363, "c": 0.69}, {"name": "非常電源専用受電設備_高圧受電設備 1,000KVA以下", "unit": "1式", "m": 0.586, "c": 1.15}, {"name": "非常電源専用受電設備_保護継電機盤 過電流", "unit": "1式", "m": 0, "c": 0.226}, {"name": "非常電源専用受電設備_保護継電機盤 地絡", "unit": "1式", "m": 0, "c": 0.15}]}, {"cat": "防火・防排煙設備", "items": [{"name": "防火・防排煙設備_連動制御盤 10回線迄", "unit": "1面", "m": 0.179, "c": 0.179}, {"name": "防火・防排煙設備_連動制御盤 11回線以上", "unit": "1回線", "m": 0.005, "c": 0.005}, {"name": "防火・防排煙設備_常用電源", "unit": "1式", "m": 0.036, "c": 0.036}, {"name": "防火・防排煙設備_予備電源", "unit": "1式", "m": 0.095, "c": 0.095}, {"name": "防火・防排煙設備_配線点検費", "unit": "1式", "m": 0, "c": 0.112}, {"name": "防火シャッター 電動式", "unit": "1個", "m": 0.104, "c": 0.104}, {"name": "防火シャッター手動式", "unit": "1個", "m": 0.079, "c": 0.079}, {"name": "防火戸・非常扉", "unit": "1個", "m": 0.079, "c": 0.079}, {"name": "排煙口", "unit": "1個", "m": 0.056, "c": 0.056}, {"name": "自然排煙窓", "unit": "1個", "m": 0.013, "c": 0.013}, {"name": "可動タレ壁", "unit": "1個", "m": 0.056, "c": 0.056}, {"name": "防排煙ダンパ 自動解除 リミット式", "unit": "1個", "m": 0.062, "c": 0.062}, {"name": "防排煙ダンパ 手動解除 リミット式", "unit": "1個", "m": 0.093, "c": 0.093}, {"name": "排煙装置 ﾓｰﾀｰｴﾝｼﾞﾝ駆動", "unit": "1台", "m": 0.5, "c": 0.5}, {"name": "排煙装置 ｴﾝｼﾞﾝ駆動", "unit": "1台", "m": 0.4, "c": 0.4}, {"name": "排煙装置 ﾓｰﾀｰ駆動", "unit": "1台", "m": 0.2, "c": 0.2}, {"name": "排煙装置 起動盤", "unit": "1面", "m": 0.192, "c": 0.192}]}, {"cat": "連結送水管", "items": [{"name": "連結送水管_起動用スイッチ", "unit": "1基", "m": 0.011, "c": 0.011}, {"name": "連結送水管_表示灯", "unit": "1個", "m": 0.007, "c": 0.007}, {"name": "連結送水管_送水口", "unit": "1個", "m": 0.07, "c": 0.07}, {"name": "連結送水管_放水口 ホースなし", "unit": "1個", "m": 0.014, "c": 0.014}, {"name": "連結送水管_ホース付き格納箱", "unit": "1個", "m": 0.105, "c": 0.105}, {"name": "連結送水管_常用電源", "unit": "1式", "m": 0.036, "c": 0.036}, {"name": "連結送水管_配線点検", "unit": "1式", "m": 0, "c": 0.112}]}, {"cat": "移動式・パッケージ型消火設備", "items": [{"name": "移動式・パッケージ型消火設備_タンク ハロン・二酸化炭素", "unit": "1本", "m": 0.129, "c": 0.129}, {"name": "移動式・パッケージ型消火設備_タンク_ＡＢＣ粉末", "unit": "1本", "m": 0.19, "c": 0.19}, {"name": "移動式・パッケージ型消火設備_タンク_強化液・泡・水", "unit": "1本", "m": 0.19, "c": 0.19}, {"name": "移動式・パッケージ型消火設備_ホースリール", "unit": "1組", "m": 0.167, "c": 0.167}, {"name": "移動式・パッケージ型消火設備_加圧用窒素・二酸化炭素ガス容器", "unit": "1本", "m": 0.038, "c": 0.038}, {"name": "移動式・パッケージ型消火設備_クリーニング用二酸化炭素ガス容器", "unit": "1本", "m": 0.038, "c": 0.038}, {"name": "移動式・パッケージ型消火設備_制御装置(連動盤)", "unit": "1面", "m": 0.07, "c": 0.07}, {"name": "移動式・パッケージ型消火設備_格納箱", "unit": "1個", "m": 0.019, "c": 0.019}, {"name": "移動式・パッケージ型消火設備_表示灯", "unit": "1個", "m": 0.007, "c": 0.007}, {"name": "移動式・パッケージ型消火設備_常用電源", "unit": "1式", "m": 0.036, "c": 0.036}, {"name": "移動式・パッケージ型消火設備_予備電源", "unit": "1式", "m": 0, "c": 0.095}, {"name": "移動式・パッケージ型消火設備_配線点検", "unit": "1式", "m": 0, "c": 0.112}, {"name": "移動式・パッケージ型消火設備_放出試験費", "unit": "1本", "m": 0, "c": 0.638}, {"name": "移動式・パッケージ型消火設備_放出試験 運搬(搬出・搬入)・据付", "unit": "1式", "m": 0, "c": 0.638}]}, {"cat": "ガス系消火設備（二酸化炭素/窒素・ハロゲン化物）", "items": [{"name": "ガス系消火設備_消火用ガス本容器", "unit": "1本", "m": 0.085, "c": 0.085}, {"name": "ガス系消火設備_容器弁開放器(電磁式)", "unit": "1台", "m": 0.021, "c": 0.021}, {"name": "ガス系消火設備_容器弁開放器(ガス圧式)", "unit": "1台", "m": 0.014, "c": 0.014}, {"name": "ガス系消火設備_起動用開放器(電磁式)", "unit": "1台", "m": 0.021, "c": 0.021}, {"name": "ガス系消火設備_起動用開放器(ガス圧式)", "unit": "1台", "m": 0.014, "c": 0.014}, {"name": "ガス系消火設備_起動用ガス容器(小容器)", "unit": "1本", "m": 0.014, "c": 0.014}, {"name": "ガス系消火設備_起動用操作箱", "unit": "1面", "m": 0.014, "c": 0.014}, {"name": "ガス系消火設備_モーターサイレン", "unit": "1台", "m": 0.007, "c": 0.007}, {"name": "ガス系消火設備_スピーカー", "unit": "1台", "m": 0.007, "c": 0.007}, {"name": "ガス系消火設備_電鈴・ブザー", "unit": "1台", "m": 0.007, "c": 0.007}, {"name": "ガス系消火設備_制御盤(5回線以下)", "unit": "1面", "m": 0.07, "c": 0.07}, {"name": "ガス系消火設備_制御盤(6回線以上、1回線増すごと)", "unit": "1回線", "m": 0.004, "c": 0.004}, {"name": "ガス系消火設備_音声盤・音声装置", "unit": "1組", "m": 0.07, "c": 0.07}, {"name": "ガス系消火設備_警報表示盤", "unit": "1面", "m": 0.056, "c": 0.056}, {"name": "ガス系消火設備_圧力スイッチ", "unit": "1個", "m": 0.044, "c": 0.044}, {"name": "ガス系消火設備_ダンパー", "unit": "1台", "m": 0.105, "c": 0.105}, {"name": "ガス系消火設備_不還弁", "unit": "1個", "m": 0.014, "c": 0.014}, {"name": "ガス系消火設備_放出表示灯", "unit": "1台", "m": 0.014, "c": 0.014}, {"name": "ガス系消火設備_復旧弁箱", "unit": "1面", "m": 0.014, "c": 0.014}, {"name": "ガス系消火設備_閉止弁ユニット", "unit": "1組", "m": 0.075, "c": 0.075}, {"name": "ガス系消火設備_選択弁(ガス圧・電磁式)", "unit": "1台", "m": 0.148, "c": 0.148}, {"name": "ガス系消火設備_ヘッド(100個当たり)", "unit": "100個", "m": 0.22, "c": 0.22}, {"name": "ガス系消火設備_ホースリール", "unit": "1組", "m": 0.105, "c": 0.105}, {"name": "ガス系消火設備_避圧口", "unit": "1台", "m": 0.075, "c": 0.075}, {"name": "ガス系消火設備_連動試験", "unit": "1式", "m": 0.148, "c": 0.148}, {"name": "ガス系消火設備_常用電源", "unit": "1式", "m": 0.036, "c": 0.036}, {"name": "ガス系消火設備_配線点検", "unit": "1式", "m": 0, "c": 0.112}, {"name": "ガス系消火設備_運搬(搬出・搬入)・据付", "unit": "1式", "m": 0, "c": 0.638}, {"name": "ガス系消火設備_専用電源装置(二酸化炭素/窒素用)", "unit": "1面", "m": 0.07, "c": 0.07}, {"name": "ガス系消火設備_専用電源装置(ハロゲン化物用)", "unit": "1面", "m": 0.07, "c": 0.056}, {"name": "ガス系消火設備_感知器：煙感知器(二酸化炭素/窒素用)", "unit": "1個", "m": 0.024, "c": 0.079}, {"name": "ガス系消火設備_感知器：煙感知器(ハロゲン化物用)", "unit": "1個", "m": 0.024, "c": 0.024}, {"name": "ガス系消火設備_定温式スポット型感知器(二酸化炭素/窒素用)", "unit": "1個", "m": 0.013, "c": 0.013}, {"name": "ガス系消火設備_定温式スポット型感知器(ハロゲン化物用)", "unit": "1個", "m": 0.013, "c": 0.011}, {"name": "ガス系消火設備_放出試験費(二酸化炭素/窒素用・1式1回)", "unit": "1式1回", "m": 0, "c": 0.638}, {"name": "ガス系消火設備_放出試験費(ハロゲン化物用・1本)", "unit": "1本", "m": 0, "c": 1.16}]}, {"cat": "泡消火設備", "items": [{"name": "泡消火設備_泡タンク", "unit": "1台", "m": 0.636, "c": 0.636}, {"name": "泡消火設備_混合装置", "unit": "1組", "m": 0.254, "c": 0.254}, {"name": "泡消火設備_起動装置(圧力タンク・圧力スイッチ)", "unit": "1台", "m": 0.322, "c": 0.044}, {"name": "泡消火設備_流水検知装置 自動警報弁", "unit": "1台", "m": 0.19, "c": 0.19}, {"name": "泡消火設備_圧力スイッチ", "unit": "1台", "m": 0.044, "c": 0.044}, {"name": "泡消火設備_感知装置 感知用ヘッド", "unit": "100個", "m": 0.132, "c": 0.132}, {"name": "泡消火設備_差動式分布型感知器", "unit": "1個", "m": 0.044, "c": 0.044}, {"name": "泡消火設備_定温式スポット型感知器", "unit": "1個", "m": 0.013, "c": 0.013}, {"name": "泡消火設備_一斉開放弁 界面活性剤、水成膜用", "unit": "1台", "m": 0.084, "c": 0.084}, {"name": "泡消火設備_蛋白泡用", "unit": "1台", "m": 0.19, "c": 0.19}, {"name": "泡消火設備_手動起動弁", "unit": "1台", "m": 0.018, "c": 0.018}, {"name": "泡消火設備_音響警報装置(サイレン等)", "unit": "1個", "m": 0.007, "c": 0.007}, {"name": "泡消火設備_スプリンクラー・泡・水噴霧ヘッド", "unit": "100個", "m": 0.132, "c": 0.132}, {"name": "泡消火設備_泡消火栓格納箱(スタンド型)", "unit": "1台", "m": 0.19, "c": 0.19}, {"name": "泡消火設備_連動発泡試験費", "unit": "1区画", "m": 0, "c": 2.5}, {"name": "泡消火設備_放水試験費", "unit": "1区画", "m": 0, "c": 0.5}, {"name": "泡消火設備_廃液処理費(歩掛欄に自社工数を打込んで積算)", "unit": "1式", "m": 0, "c": 0}, {"name": "泡消火設備_常用電源", "unit": "1式", "m": 0.036, "c": 0.036}, {"name": "泡消火設備_配線点検費", "unit": "1式", "m": 0, "c": 0.112}]}];
+const UNIT_PRICE_DEFAULT = 25000;
+const UNIT_PRICE_STORAGE_KEY = "shoubou_tenken_unit_price";
+
+function loadSavedUnitPrice() {
+  try {
+    const saved = localStorage.getItem(UNIT_PRICE_STORAGE_KEY);
+    const n = Number(saved);
+    return (saved !== null && n > 0) ? n : null;
+  } catch (e) {
+    return null; // localStorage unavailable (e.g. some file:// contexts) — fall back silently
+  }
+}
+function saveUnitPriceAsDefault(value) {
+  try {
+    localStorage.setItem(UNIT_PRICE_STORAGE_KEY, String(value));
+  } catch (e) {
+    // ignore — persistence just won't survive a reload in this browser
+  }
+}
+
+// 人工単価（円/人工）。情報入力モーダルで変更すると、次回このブラウザで
+// 開いたときもその値がデフォルトになる（localStorageに保存）。
+let unitPrice = loadSavedUnitPrice() || UNIT_PRICE_DEFAULT;
+
+// state: key = "catIndex-itemIndex" -> quantity
+const state = {};
+let currentCat = 0;
+let customItems = []; // { id, name, amount }
+let nextCustomId = 1;
+
+const docInfo = {
+  date: "",
+  staff: "",
+  recipient: "",
+  site: "",
+  notes: "上記点検には点検票作成を含みます。",
+  remarks: "",
+  discount: ""   // string from <input>; "" or "0" both mean "no discount"
+};
+
+function itemKey(ci, ii) { return ci + "-" + ii; }
+
+function calcAmount(item, qty) {
+  // Matches the Excel「設備単価計算」sheet exactly: 機器点検分と総合点検分を
+  // それぞれ ROUND(単価×人工数, -2)（100円単位で四捨五入）してから合計する。
+  // 先に(m+c)を足してから丸める方式だと、Excel側の金額とズレるため注意。
+  const amountM = Math.round((item.m * qty * unitPrice) / 100) * 100;
+  const amountC = Math.round((item.c * qty * unitPrice) / 100) * 100;
+  return amountM + amountC;
+}
+
+function fmtYen(n) {
+  return "¥" + n.toLocaleString("ja-JP");
+}
+
+function renderSidebar() {
+  const sb = document.getElementById("sidebar");
+  sb.innerHTML = "";
+  DATA.forEach((cat, ci) => {
+    const hasQty = cat.items.some((_, ii) => (state[itemKey(ci, ii)] || 0) > 0);
+    const btn = document.createElement("button");
+    btn.className = "cat-btn" + (ci === currentCat ? " active" : "") + (hasQty ? " has-qty" : "");
+    const totalQty = cat.items.reduce((s, _, ii) => s + (state[itemKey(ci, ii)] || 0), 0);
+    btn.innerHTML = `<span class="lbl">${cat.cat}</span><span class="cnt">${totalQty > 0 ? totalQty : cat.items.length}</span>`;
+    btn.onclick = () => { currentCat = ci; renderAll(); };
+    sb.appendChild(btn);
+  });
+
+  const otherBtn = document.getElementById("otherBtn");
+  otherBtn.className = "other-btn" + (currentCat === "OTHER" ? " active" : "");
+  document.getElementById("otherCnt").textContent = customItems.length;
+  otherBtn.onclick = () => { currentCat = "OTHER"; renderAll(); };
+}
+
+function renderOtherContent() {
+  document.getElementById("catTitle").textContent = "その他（自由入力）";
+  document.getElementById("catSub").textContent =
+    customItems.length ? `${customItems.length}件を追加済み` : "リストにない設備はここから追加できます";
+
+  const grid = document.getElementById("itemGrid");
+  grid.innerHTML = "";
+  grid.style.display = "block";
+
+  const formWrap = document.createElement("div");
+  formWrap.className = "other-form";
+  formWrap.innerHTML = `
+    <div class="other-form-title">＋ 新しい項目を追加</div>
+    <div class="other-form-row">
+      <div class="grp">
+        <label>設備名</label>
+        <input type="text" id="otherNameInput" placeholder="例：特殊防火設備　点検一式">
+      </div>
+      <div class="grp amt">
+        <label>金額（円）</label>
+        <input type="number" id="otherAmountInput" placeholder="例：15000">
+      </div>
+      <button class="other-add-btn" id="otherAddBtn">追加</button>
+    </div>
+  `;
+  grid.appendChild(formWrap);
+
+  const nameInput = formWrap.querySelector("#otherNameInput");
+  const amountInput = formWrap.querySelector("#otherAmountInput");
+  formWrap.querySelector("#otherAddBtn").onclick = () => {
+    const name = nameInput.value.trim();
+    const amount = Math.round(Number(amountInput.value) || 0);
+    if (!name || !amount) return;
+    customItems.push({ id: nextCustomId++, name, amount });
+    renderAll();
+  };
+
+  if (customItems.length) {
+    const listTitle = document.createElement("div");
+    listTitle.className = "other-list-title";
+    listTitle.textContent = "追加済みの項目";
+    grid.appendChild(listTitle);
+
+    customItems.forEach(ci => {
+      const card = document.createElement("div");
+      card.className = "other-item-card";
+      card.innerHTML = `
+        <div class="oi-name">${ci.name}</div>
+        <div class="oi-amt">${fmtYen(ci.amount)}</div>
+        <button class="oi-del" aria-label="削除">✕</button>
+      `;
+      card.querySelector(".oi-del").onclick = () => {
+        customItems = customItems.filter(x => x.id !== ci.id);
+        renderAll();
+      };
+      grid.appendChild(card);
+    });
+  } else {
+    const empty = document.createElement("div");
+    empty.className = "other-empty";
+    empty.textContent = "まだ追加された項目はありません。";
+    grid.appendChild(empty);
+  }
+}
+
+function renderContent() {
+  const grid = document.getElementById("itemGrid");
+  grid.style.display = "grid";
+
+  if (currentCat === "OTHER") {
+    renderOtherContent();
+    return;
+  }
+
+  const cat = DATA[currentCat];
+  document.getElementById("catTitle").textContent = cat.cat;
+  const enteredInCat = cat.items.filter((_, ii) => (state[itemKey(currentCat, ii)] || 0) > 0).length;
+  document.getElementById("catSub").textContent = `${cat.items.length}項目中 ${enteredInCat}項目に数量入力あり`;
+
+  grid.innerHTML = "";
+  cat.items.forEach((item, ii) => {
+    const key = itemKey(currentCat, ii);
+    const qty = state[key] || 0;
+
+    const card = document.createElement("div");
+    card.className = "item-card" + (qty > 0 ? " qty-active" : "");
+    card.innerHTML = `
+      <div class="item-name">${item.name}</div>
+      <div class="item-meta"><span>単位：${item.unit}</span></div>
+      <div class="item-controls">
+        <div class="stepper">
+          <button class="minus" aria-label="減らす">−</button>
+          <input type="number" min="0" inputmode="numeric" value="${qty}">
+          <button class="plus" aria-label="増やす">＋</button>
+        </div>
+      </div>
+    `;
+    const input = card.querySelector("input");
+    const minus = card.querySelector(".minus");
+    const plus = card.querySelector(".plus");
+
+    function setQty(v) {
+      v = Math.max(0, Math.floor(Number(v) || 0));
+      state[key] = v;
+      renderAll();
+    }
+    minus.onclick = () => setQty((state[key] || 0) - 1);
+    plus.onclick = () => setQty((state[key] || 0) + 1);
+    input.onchange = (e) => setQty(e.target.value);
+    input.onclick = (e) => e.target.select();
+
+    grid.appendChild(card);
+  });
+}
+
+function discountAmount() {
+  const v = Number(docInfo.discount);
+  return (docInfo.discount === "" || isNaN(v) || v === 0) ? 0 : v;
+}
+
+function renderSummary() {
+  let count = 0, subtotal = 0;
+  const rows = [];
+  DATA.forEach((cat, ci) => {
+    cat.items.forEach((item, ii) => {
+      const qty = state[itemKey(ci, ii)] || 0;
+      if (qty > 0) {
+        count++;
+        const amount = calcAmount(item, qty);
+        subtotal += amount;
+        rows.push({ cat: cat.cat, name: item.name, unit: item.unit, qty, amount });
+      }
+    });
+  });
+  customItems.forEach(ci => {
+    count++;
+    subtotal += ci.amount;
+    rows.push({ cat: "その他（自由入力）", name: ci.name, unit: "-", qty: 1, amount: ci.amount });
+  });
+
+  const discount = discountAmount();
+  const grandTotal = subtotal + discount;
+
+  document.getElementById("itemCountBadge").textContent = `入力 ${count} 品目`;
+  document.getElementById("bsCount").textContent = count;
+  document.getElementById("bsTotal").textContent = fmtYen(grandTotal);
+  const unitPriceNoteEl = document.getElementById("unitPriceNote");
+  if (unitPriceNoteEl) unitPriceNoteEl.textContent = unitPrice.toLocaleString("ja-JP");
+
+  const area = document.getElementById("previewArea");
+  if (rows.length === 0 && discount === 0) {
+    area.innerHTML = `<div class="preview-empty">まだ数量が入力されていません。<br>左のボタンから設備区分を選び、数量を入力してください。</div>`;
+    return;
+  }
+
+  const infoBits = [];
+  if (docInfo.date) infoBits.push(`日付：${docInfo.date}`);
+  if (docInfo.recipient) infoBits.push(`あて名：${docInfo.recipient}`);
+  if (docInfo.site) infoBits.push(`納入先：${docInfo.site}`);
+  if (docInfo.staff) infoBits.push(`担当者：${docInfo.staff}`);
+  let html = "";
+  if (infoBits.length) {
+    html += `<div style="font-size:11.5px;color:#66707E;margin-bottom:8px;">${infoBits.join("　／　")}</div>`;
+  }
+
+  html += `<table class="preview-table"><thead><tr>
+    <th>設備名</th><th>単位</th><th class="num">数量</th><th class="num">金額</th>
+  </tr></thead><tbody>`;
+  rows.forEach(r => {
+    html += `<tr><td>${r.name}<br><span style="color:#9aa3b0;font-size:11px">${r.cat}</span></td>
+      <td>${r.unit}</td><td class="num">${r.qty}</td><td class="num">${fmtYen(r.amount)}</td></tr>`;
+  });
+  if (discount !== 0) {
+    html += `<tr>
+      <td colspan="3" style="font-weight:700;color:var(--discount);">出精値引き</td>
+      <td class="num" style="font-weight:700;color:var(--discount);">${fmtYen(discount)}</td>
+    </tr>`;
+  }
+  html += `<tr>
+      <td colspan="3" style="font-weight:800;color:var(--navy);border-top:2px solid var(--line);">合計</td>
+      <td class="num" style="font-weight:800;color:var(--accent);border-top:2px solid var(--line);">${fmtYen(grandTotal)}</td>
+    </tr>`;
+  html += `</tbody></table>`;
+
+  if (docInfo.notes || docInfo.remarks) {
+    html += `<div class="flow-note" style="margin-top:14px;background:#fff;border-color:var(--line);">`;
+    if (docInfo.notes) html += `<b>記事：</b>${docInfo.notes.replace(/\n/g, "<br>")}<br>`;
+    if (docInfo.remarks) html += `<b>備考：</b>${docInfo.remarks.replace(/\n/g, "<br>")}`;
+    html += `</div>`;
+  }
+
+  area.innerHTML = html;
+}
+
+function renderAll() {
+  renderSidebar();
+  renderContent();
+  renderSummary();
+}
+
+document.getElementById("bottombarToggle").onclick = () => {
+  document.getElementById("bottombar").classList.toggle("expanded");
+};
+
+// ---------- Doc-info modal ----------
+const modalOverlay = document.getElementById("modalOverlay");
+const fDate = document.getElementById("fDate");
+const fStaff = document.getElementById("fStaff");
+const fRecipient = document.getElementById("fRecipient");
+const fSite = document.getElementById("fSite");
+const fNotes = document.getElementById("fNotes");
+const fRemarks = document.getElementById("fRemarks");
+const fDiscount = document.getElementById("fDiscount");
+const fUnitPrice = document.getElementById("fUnitPrice");
+
+function openModal() {
+  fDate.value = docInfo.date;
+  fStaff.value = docInfo.staff;
+  fRecipient.value = docInfo.recipient;
+  fSite.value = docInfo.site;
+  fNotes.value = docInfo.notes;
+  fRemarks.value = docInfo.remarks;
+  fDiscount.value = docInfo.discount;
+  fUnitPrice.value = unitPrice;
+  modalOverlay.classList.add("open");
+}
+function closeModal() { modalOverlay.classList.remove("open"); }
+function saveModal() {
+  docInfo.date = fDate.value;
+  docInfo.staff = fStaff.value;
+  docInfo.recipient = fRecipient.value;
+  docInfo.site = fSite.value;
+  docInfo.notes = fNotes.value;
+  docInfo.remarks = fRemarks.value;
+  docInfo.discount = fDiscount.value;
+  const newUnitPrice = Number(fUnitPrice.value);
+  unitPrice = (newUnitPrice > 0) ? newUnitPrice : UNIT_PRICE_DEFAULT;
+  saveUnitPriceAsDefault(unitPrice); // remembered as the default for next time
+  closeModal();
+  renderSummary();
+  document.getElementById("bottombar").classList.add("expanded");
+}
+
+document.getElementById("docInfoBtn").onclick = openModal;
+document.getElementById("modalCloseBtn").onclick = closeModal;
+document.getElementById("modalSaveBtn").onclick = saveModal;
+modalOverlay.onclick = (e) => { if (e.target === modalOverlay) closeModal(); };
+
+// default today's date
+docInfo.date = new Date().toISOString().slice(0, 10);
+
+// ---------- 書き出し (export a data file to send back for the real Excel merge) ----------
+let toastTimer = null;
+function showToast(msg, ms) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms || 3200);
+}
+
+function buildExportPayload() {
+  const items = [];
+  DATA.forEach((cat, ci) => {
+    cat.items.forEach((item, ii) => {
+      const qty = state[itemKey(ci, ii)] || 0;
+      if (qty > 0) items.push({ category: cat.cat, name: item.name, unit: item.unit, qty });
+    });
+  });
+  const others = customItems.map(ci => ({ name: ci.name, amount: ci.amount }));
+  return {
+    exported_at: new Date().toISOString(),
+    tool: "消防設備点検積算ツール",
+    docInfo: {
+      date: docInfo.date,
+      recipient: docInfo.recipient,
+      site: docInfo.site,
+      staff: docInfo.staff,
+      notes: docInfo.notes,
+      remarks: docInfo.remarks,
+      discount: discountAmount()
+    },
+    items: items,
+    other_items: others
+  };
+}
+
+document.getElementById("exportBtn").onclick = () => {
+  const payload = buildExportPayload();
+  if (payload.items.length === 0 && payload.other_items.length === 0) {
+    showToast("数量が1件も入力されていません。入力してから書き出してください。", 3500);
+    return;
+  }
+  const json = JSON.stringify(payload, null, 2);
+  const blob = new Blob([json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = (docInfo.date || new Date().toISOString().slice(0, 10)).replace(/-/g, "");
+  const siteLabel = (docInfo.site || docInfo.recipient || "現場").replace(/[\\/:*?"<>|]/g, "");
+  a.href = url;
+  a.download = `点検入力データ_${siteLabel}_${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast("書き出しました。このファイルをExcelの完成版と一緒にご送付ください。", 4500);
+};
+
+// ---------- メールで送る / コピー：本文の組み立て ----------
+// mailto: URL length limits vary by browser/OS. Japanese text expands
+// roughly 3x once URL-encoded (encodeURIComponent), so truncation must be
+// checked against the ENCODED length, not the raw character count.
+//
+// IMPORTANT: earlier versions truncated the ITEM LIST itself (front to
+// back, in DATA/category order). Because 自動火災報知設備 has many long
+// item names and always comes early in the category order, it could use
+// up the whole length budget, silently dropping every category that comes
+// after it (e.g. 屋内・屋外消火栓設備) from the output entirely. Fixed by:
+//   - buildMailBodyFull(): the complete, untruncated itemized text. Used
+//     as-is by the copy button (clipboard has no meaningful length limit).
+//   - buildMailBodyForMailto(): tries the full text first; only if that
+//     would not fit in a mailto: URL does it fall back to a compact
+//     PER-CATEGORY SUMMARY (every category that has entries still shows
+//     up, just as "category: N品目" instead of a full item list), so no
+//     category can silently vanish.
+const MAIL_URL_ENCODED_LIMIT = 4500; // conservative, safe across mobile mail handlers
+
+function buildHeaderLines(d) {
+  const lines = [];
+  lines.push("【消防設備点検 入力データ】");
+  lines.push("");
+  if (d.date) lines.push(`日付：${d.date}`);
+  if (d.recipient) lines.push(`あて名：${d.recipient}`);
+  if (d.site) lines.push(`納入場所：${d.site}`);
+  if (d.staff) lines.push(`担当者：${d.staff}`);
+  return lines;
+}
+
+function buildFooterLines(d) {
+  const lines = [];
+  lines.push("");
+  if (d.discount) lines.push(`出精値引き：${d.discount.toLocaleString("ja-JP")}円`);
+  if (d.notes) lines.push(`記事：${d.notes}`);
+  if (d.remarks) lines.push(`備考：${d.remarks}`);
+  return lines;
+}
+
+function buildMailBodyFull(payload) {
+  const d = payload.docInfo;
+  const lines = buildHeaderLines(d);
+  lines.push("");
+  lines.push("―― 点検項目 ――");
+  payload.items.forEach(it => {
+    lines.push(`・${it.name}　数量:${it.qty}${it.unit ? "(" + it.unit + ")" : ""}`);
+  });
+  payload.other_items.forEach(o => {
+    lines.push(`・${o.name}（その他）　${o.amount.toLocaleString("ja-JP")}円`);
+  });
+  lines.push(...buildFooterLines(d));
+  lines.push("");
+  lines.push("※詳細データは「⬇ 書き出し」でダウンロードしたファイルをご参照ください。");
+  return lines.join("\n");
+}
+
+function buildMailBodySummary(payload) {
+  // compact fallback: one line per CATEGORY (never drops a whole category)
+  const d = payload.docInfo;
+  const lines = buildHeaderLines(d);
+  lines.push("");
+  lines.push("―― 点検項目（区分ごとの件数サマリー） ――");
+
+  const byCat = {};
+  const order = [];
+  payload.items.forEach(it => {
+    if (!(it.category in byCat)) { byCat[it.category] = { count: 0, qty: 0 }; order.push(it.category); }
+    byCat[it.category].count++;
+    byCat[it.category].qty += Number(it.qty) || 0;
+  });
+  order.forEach(cat => {
+    const c = byCat[cat];
+    lines.push(`・${cat}：${c.count}品目（数量合計${c.qty}）`);
+  });
+  if (payload.other_items.length) {
+    lines.push(`・その他（自由入力）：${payload.other_items.length}件`);
+  }
+
+  lines.push(...buildFooterLines(d));
+  lines.push("");
+  lines.push("※品目数が多いため、区分ごとの件数のみ表示しています。品目別の詳細は「⬇ 書き出し」のファイルをご参照ください。");
+  return lines.join("\n");
+}
+
+function buildMailBody() {
+  // used by the copy button: always the full, untruncated text
+  const payload = buildExportPayload();
+  return buildMailBodyFull(payload);
+}
+
+function copyTextToClipboard(text) {
+  // Modern API first (needs a secure context in some browsers; often
+  // blocked on file:// origin), then fall back to the older execCommand
+  // approach via a hidden textarea, which works in more places including
+  // locally-opened HTML files.
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+  }
+  return Promise.resolve(legacyCopy(text));
+}
+function legacyCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.top = "-1000px";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function currentSubjectAndBody() {
+  const siteLabel = docInfo.site || docInfo.recipient || "現場";
+  const dateLabel = docInfo.date || new Date().toISOString().slice(0, 10);
+  return {
+    subject: `点検データ_${siteLabel}_${dateLabel}`,
+    body: buildMailBody()   // always the full text (used for copy + clipboard fallback)
+  };
+}
+
+document.getElementById("mailBtn").onclick = () => {
+  const payload = buildExportPayload();
+  if (payload.items.length === 0 && payload.other_items.length === 0) {
+    showToast("数量が1件も入力されていません。入力してからお試しください。", 3500);
+    return;
+  }
+  const siteLabel = docInfo.site || docInfo.recipient || "現場";
+  const dateLabel = docInfo.date || new Date().toISOString().slice(0, 10);
+  const subject = `点検データ_${siteLabel}_${dateLabel}`;
+
+  // try the full itemized text first; only switch to the compact
+  // per-category summary if the full text would make the mailto: URL too
+  // long (this guarantees no category is ever silently dropped)
+  const fullBody = buildMailBodyFull(payload);
+  const fullUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(fullBody)}`;
+  let mailtoBody = fullBody;
+  let usedSummary = false;
+  if (encodeURIComponent(fullUrl).length > MAIL_URL_ENCODED_LIMIT) {
+    mailtoBody = buildMailBodySummary(payload);
+    usedSummary = true;
+  }
+  const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailtoBody)}`;
+
+  // Use a real <a> element + click() rather than location.href — this is
+  // the more reliable way to trigger the OS mail-app handoff on mobile
+  // browsers. If this file is opened directly (file://), some mobile
+  // browsers block the handoff entirely for security reasons, so we also
+  // copy the FULL text to the clipboard as a guaranteed fallback.
+  const a = document.createElement("a");
+  a.href = mailto;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+
+  copyTextToClipboard(`件名：${subject}\n\n${fullBody}`);
+  if (usedSummary) {
+    showToast("品目数が多いため、メール本文は区分ごとの件数サマリーにしました。全品目の詳細はクリップボードにコピー済みです（貼り付け可能）。", 7000);
+  } else {
+    showToast("メールアプリを開きます（開かない場合は「📋 本文をコピー」から貼り付けてください。内容はコピー済みです）。", 6000);
+  }
+};
+
+document.getElementById("copyBtn").onclick = () => {
+  const payload = buildExportPayload();
+  if (payload.items.length === 0 && payload.other_items.length === 0) {
+    showToast("数量が1件も入力されていません。入力してからお試しください。", 3500);
+    return;
+  }
+  const { subject, body } = currentSubjectAndBody();
+  copyTextToClipboard(`件名：${subject}\n\n${body}`).then((res) => {
+    if (res === false) {
+      showToast("コピーに失敗しました。お使いのブラウザではこの機能がご利用いただけない可能性があります。", 4000);
+    } else {
+      showToast("件名と本文をコピーしました。メールアプリを開いて貼り付けてください。", 4000);
+    }
+  });
+};
+
+renderAll();
+</script>
+</body>
+</html>
