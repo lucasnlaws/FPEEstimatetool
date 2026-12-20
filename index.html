@@ -1,10 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#2563eb">
-  <link rel="icon" href="icon-192.png">
-  <link rel="apple-touch-icon" href="icon-192.png" sizes="192x192">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
 <title>点検積算ツール</title>
@@ -506,6 +502,15 @@
     .item-grid { grid-template-columns: 1fr; }
   }
 </style>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#2f4bd8">
+<meta name="mobile-web-app-capable" content="yes">
+
+<!-- iPhone / iPad向け -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="アプリ短縮名">
+<link rel="apple-touch-icon" href="./icon-192.png">
 </head>
 <body>
 <div id="app">
@@ -1197,12 +1202,13 @@ document.getElementById("copyBtn").onclick = () => {
 renderAll();
 </script>
 <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js')
-        .then(() => console.log('Service Worker registered'))
-        .catch(err => console.log('SW registration failed', err));
-    }
-  </script>
-
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("./service-worker.js")
+      .catch(error => console.error("PWA登録失敗:", error));
+  });
+}
+</script>
 </body>
 </html>
